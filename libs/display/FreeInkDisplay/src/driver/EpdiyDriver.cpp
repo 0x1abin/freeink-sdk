@@ -37,10 +37,9 @@ EpdiyHighlevelState g_hl;
 bool g_started = false;
 bool g_nativeGrayActive = false;
 bool g_resyncPending = false;
-// The boot clear leaves a faint ghost of a dark standing image (the sleep
-// cover), and a differential first frame never drives the pixels that stay
-// white. So the first frame after begin() drives every pixel (as Half) whatever
-// the wake reason; skipInitialResync() does not cancel it.
+// The first paint drives every pixel to replace the retained image, including
+// pixels that the white software baseline would otherwise treat as unchanged.
+// skipInitialResync() can skip a separate clean but keeps this full-panel paint.
 bool g_firstFrameAllPixels = false;
 // False after a failed draw: the glass then differs from the front buffer, so
 // an unchanged next frame must still be drawn.
@@ -260,23 +259,11 @@ void EpdiyDriver::begin(EpdBus& bus) {
   g_started = true;
   // Skip leading phases only when none of the selected transitions drive a pixel.
   epd_set_leading_skip(true);
-  // EPDiy assumes the glass starts white. Make it so, as the vendor firmware
-  // does at boot, so the first differential update has a true baseline. Not
-  // epd_fullclear(): it asserts on a draw error, which would reboot every boot.
+  // Initialize the software baseline without painting the glass. The first
+  // frame uses GC16 across every pixel, including white-to-white transitions.
+  // An explicit resync still clears the panel as part of drawing that frame.
   epd_hl_set_all_white(&g_hl);
   memset(g_hl.back_fb, 0xFF, nativeBytes);
-  epd_poweron();
-  if (metalioplus::panelPowerGood()) {
-    const enum EpdDrawError err = epd_clear_checked();
-    if (err != EPD_DRAW_SUCCESS) {
-      g_resyncPending = true;
-      LOG_ERR(TAG, "boot clear failed: 0x%x", static_cast<unsigned>(err));
-    }
-  } else {
-    g_resyncPending = true;
-    LOG_ERR(TAG, "panel power failed; boot clear skipped");
-  }
-  epd_poweroff();
   g_firstFrameAllPixels = true;
 }
 
@@ -292,8 +279,9 @@ void EpdiyDriver::deepSleep(EpdBus& bus) {
   (void)bus;
   if (!g_started) return;
   cancelGrayscale16();
-  // Match wake's clear and full GC16 redraw, using the completed sleep image.
-  if (g_glassMatchesFront) drawFront(Draw::Clean);
+  // The completed sleep image may already have driven every pixel. Only
+  // reinforce a frame left by a partial update before parking the panel.
+  if (g_glassMatchesFront && !g_deepInk) drawFront(Draw::Gc16All);
 }
 
 void EpdiyDriver::display(EpdBus& bus, const uint8_t* fb, const uint8_t* prev, RefreshMode mode, bool turnOff) {
