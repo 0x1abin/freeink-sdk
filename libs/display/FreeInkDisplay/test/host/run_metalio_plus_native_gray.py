@@ -144,7 +144,7 @@ int main(){
  events.clear();assert(!d.commitGrayscale16(bw.data())&&events=="+-");
  powerReady=true;events.clear();d.display(bus,bw.data(),nullptr,RefreshMode::Fast,false);
  assert(events=="+CW-"&&d.displayCommitted());
- events.clear();d.deepSleep(bus);assert(events=="+CW-"&&d.displayCommitted());
+ events.clear();d.deepSleep(bus);assert(events.empty()&&d.displayCommitted());
  for(void* p:allocations)std::free(p);
 }
 ''')

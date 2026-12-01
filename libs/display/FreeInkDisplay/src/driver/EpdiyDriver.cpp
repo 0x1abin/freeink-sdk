@@ -292,8 +292,9 @@ void EpdiyDriver::deepSleep(EpdBus& bus) {
   (void)bus;
   if (!g_started) return;
   cancelGrayscale16();
-  // Match wake's clear and full GC16 redraw, using the completed sleep image.
-  if (g_glassMatchesFront) drawFront(Draw::Clean);
+  // The completed sleep image may already have driven every pixel. Only
+  // reinforce a frame left by a partial update before parking the panel.
+  if (g_glassMatchesFront && !g_deepInk) drawFront(Draw::Gc16All);
 }
 
 void EpdiyDriver::display(EpdBus& bus, const uint8_t* fb, const uint8_t* prev, RefreshMode mode, bool turnOff) {
