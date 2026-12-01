@@ -13,6 +13,16 @@ c++ -std=c++17 -Wall -Wextra -Werror \
   libs/hardware/XteinkDetect/src/XteinkDetect.cpp \
   -o .cache/x3-detection-build/test_display_probe
 .cache/x3-detection-build/test_display_probe
+
+c++ -std=c++17 -Wall -Wextra -Werror \
+  -DFREEINK_DEVICE_X4CLASSIC=1 \
+  -Ilibs/hardware/XteinkDetect/test/host/stubs \
+  -Ilibs/hardware/BoardConfig/include \
+  -Ilibs/hardware/XteinkDetect/include \
+  libs/hardware/XteinkDetect/test/host/test_display_probe.cpp \
+  libs/hardware/XteinkDetect/src/XteinkDetect.cpp \
+  -o .cache/x3-detection-build/test_x4c_display_probe
+.cache/x3-detection-build/test_x4c_display_probe
 ```
 
 The test compiles the production detector and real board profiles against GPIO,
@@ -21,6 +31,8 @@ phase or with the wrong SDA mode and records command bytes, reset timestamps,
 read lengths, and pin release. It covers stock X3 ID selection, absent FLG/MTP,
 delayed/stuck BUSY, unknown IDs, direct X3 probing with the X4 boot profile,
 controller promotion, and unchanged X4 VER/FLG/MTP transactions.
+The X4 Classic build covers known panel IDs and the unknown-ID MTP diagnostic,
+including GPIO output modes, pin release, and fallback when NVS has no value.
 
 This verifies host protocol behavior, not the electrical behavior of a physical
 display. Test affected hardware with the new `[XTDET] X3 stock probe` log,
