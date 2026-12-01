@@ -18,7 +18,7 @@ std::vector<unsigned long> resets;
 std::vector<int> resetLevels;
 int command, commandBits, readBits, samples, holds;
 bool sampleHigh;
-auto pins = BoardConfig::XTEINK_X3.display;
+auto pins = BoardConfig::DEFAULT_DEVICE.display;
 
 void reset(BoardConfig::Board board, std::vector<uint8_t> ver, bool high = true) {
   BoardConfig::selectDevice(board);
@@ -32,21 +32,27 @@ void reset(BoardConfig::Board board, std::vector<uint8_t> ver, bool high = true)
   replies = {{0x70, ver}, {0x71, {0x13}}, {0xA2, std::vector<uint8_t>(49, 0)}};
 }
 
+void checkPinsReleased() {
+  assert(modes[pins.sclk] == INPUT && modes[pins.mosi] == INPUT);
+  assert(modes[pins.cs] == INPUT_PULLUP && levels[pins.cs] == HIGH);
+  assert(modes[pins.dc] == INPUT && modes[pins.rst] == INPUT);
+}
+
+#if !FREEINK_DEVICE_X4CLASSIC
 void checkX3Wire() {
   assert(commands == std::vector<int>{0x70});
   assert(samples == 24);
   assert(resets == (std::vector<unsigned long>{0, 10, 60}));
   assert(resetLevels == (std::vector<int>{HIGH, LOW, HIGH}));
   assert(holds == 1);
-  assert(modes[pins.sclk] == INPUT && modes[pins.mosi] == INPUT);
-  assert(modes[pins.cs] == INPUT_PULLUP && levels[pins.cs] == HIGH);
-  assert(modes[pins.dc] == INPUT && modes[pins.rst] == INPUT);
+  checkPinsReleased();
   const auto& diag = freeink::getXteinkDisplayProbeDiag();
   assert(diag.valid && diag.verBytesRead == 3);
   assert(diag.ver[3] == 0 && diag.ver[4] == 0 && diag.flg == 0);
   assert(!diag.mtpValid);
   for (auto byte : diag.mtp) assert(byte == 0);
 }
+#endif
 }
 
 void pinMode(int pin, int mode) { modes.at(pin) = mode; }
@@ -63,10 +69,12 @@ void digitalWrite(int pin, int value) {
 }
 int digitalRead(int pin) {
   if (pin == pins.busy) return now >= readyAt ? HIGH : LOW;
+  assert(modes[pins.cs] == OUTPUT && modes[pins.sclk] == OUTPUT && modes[pins.dc] == OUTPUT);
   assert(pin == pins.mosi && levels[pins.cs] == LOW && levels[pins.dc] == HIGH);
-  assert(levels[pins.sclk] == (sampleHigh ? HIGH : LOW));
-  assert(modes[pin] == (sampleHigh ? INPUT : INPUT_PULLUP));
-  assert(now >= 110 || !sampleHigh);
+  const bool stockVerRead = sampleHigh && command == 0x70;
+  assert(levels[pins.sclk] == (stockVerRead ? HIGH : LOW));
+  assert(modes[pin] == (stockVerRead ? INPUT : INPUT_PULLUP));
+  assert(now >= 110 || !stockVerRead);
   const auto& data = replies.at(command);
   assert(static_cast<size_t>(readBits / 8) < data.size());
   int value = (data[readBits / 8] >> (7 - readBits % 8)) & 1;
@@ -80,6 +88,39 @@ unsigned long millis() { return now; }
 int main() {
   using namespace freeink;
   using B = BoardConfig::Board;
+#if FREEINK_DEVICE_X4CLASSIC
+  using C = BoardConfig::DisplayController;
+  struct PanelCase {
+    uint8_t id;
+    C controller;
+  };
+  constexpr PanelCase knownPanels[] = {{0x40, C::UC8179}, {0x42, C::UC8279}};
+  Serial.connected = true;
+  for (const auto& panel : knownPanels) {
+    reset(B::XteinkX4Classic, {0, 0, panel.id});
+    assert(applyXteinkDisplayController());
+    assert(BoardConfig::ACTIVE.displayController == panel.controller);
+    assert(BoardConfig::ACTIVE.displayControllerVariant == panel.id);
+    assert(commands == std::vector<int>{0x70});
+    assert(!getXteinkDisplayProbeDiag().mtpValid);
+    checkPinsReleased();
+  }
+
+  reset(B::XteinkX4Classic, {0, 0, 0xff});
+  auto& mtpResponse = replies.at(0xA2);
+  mtpResponse.front() = 0xff;  // Dummy byte preceding payload.
+  mtpResponse[1] = 0xa5;
+  mtpResponse.back() = 0x42;
+  assert(applyXteinkDisplayController());
+  assert(BoardConfig::ACTIVE.displayController == C::UC8279);
+  assert(BoardConfig::ACTIVE.displayControllerVariant == 0);
+  assert(commands == (std::vector<int>{0x70, 0xA2}));
+  assert(samples == 24 + 49 * 8);
+  const auto& diag = getXteinkDisplayProbeDiag();
+  assert(diag.mtpValid && diag.mtp[0] == 0xa5 && diag.mtp[sizeof(diag.mtp) - 1] == 0x42);
+  checkPinsReleased();
+  std::puts("X4 Classic panel selection and MTP diagnostic checks passed");
+#else
   using V = DisplayControllerVerdict;
   uint8_t ver[5] = {9,9,9,9,9}, flg = 9;
 
@@ -145,4 +186,5 @@ int main() {
   assert(detectXteinkDisplayController() == V::Uc81xxConfirmed);
   checkX3Wire();  // previous X4 MTP/status must not leak into the X3 snapshot
   std::puts("X3 stock protocol and X4 regression checks passed");
+#endif
 }

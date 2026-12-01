@@ -10,7 +10,8 @@ void delay(unsigned long);
 void delayMicroseconds(unsigned int);
 unsigned long millis();
 struct SerialStub {
-  explicit operator bool() const { return false; }
+  bool connected = false;
+  explicit operator bool() const { return connected; }
   template<typename... Args> void printf(const char*, Args...) {}
 };
 inline SerialStub Serial;
