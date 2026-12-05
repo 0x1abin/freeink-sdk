@@ -649,6 +649,10 @@ bool FtFont::metrics26_6(const uint32_t codepoint, const uint32_t pixelSize26_6,
 bool FtFont::metricsGlyph26_6(const GlyphId glyph, const uint32_t pixelSize26_6, GlyphMetrics& out) {
   out = GlyphMetrics{};
   if (!loadGlyph(glyph, pixelSize26_6)) return false;
+  return loadedGlyphMetrics(out);
+}
+
+bool FtFont::loadedGlyphMetrics(GlyphMetrics& out) {
   auto slot = static_cast<FT_Face>(face_)->glyph;
   long left = 0;
   long right = 0;
@@ -911,6 +915,22 @@ const GlyphBitmap* FtFont::rasterize26_6(const uint32_t codepoint, const uint32_
 
 const GlyphBitmap* FtFont::rasterizeGlyph26_6(const GlyphId glyph, const uint32_t pixelSize26_6) {
   if (!loadGlyph(glyph, pixelSize26_6)) return nullptr;
+  return rasterizeLoadedGlyph();
+}
+
+const GlyphBitmap* FtFont::rasterizeGlyphWithMetrics26_6(const GlyphId glyph, const uint32_t pixelSize26_6,
+                                                         GlyphMetrics& metrics, bool& haveMetrics) {
+  metrics = GlyphMetrics{};
+  haveMetrics = false;
+  if (!loadGlyph(glyph, pixelSize26_6)) return rasterizeGlyph26_6(glyph, pixelSize26_6);
+  haveMetrics = loadedGlyphMetrics(metrics);
+  // Preserve the old two-call retry and final failure diagnostics if metrics
+  // failed. Monochrome metrics may already have rendered the slot on success.
+  if (!haveMetrics) return rasterizeGlyph26_6(glyph, pixelSize26_6);
+  return rasterizeLoadedGlyph();
+}
+
+const GlyphBitmap* FtFont::rasterizeLoadedGlyph() {
   FT_GlyphSlot s = static_cast<FT_Face>(face_)->glyph;
   if (s->format != FT_GLYPH_FORMAT_BITMAP) {
     const FT_Error error = FT_Render_Glyph(s, renderModeFor(options_));
