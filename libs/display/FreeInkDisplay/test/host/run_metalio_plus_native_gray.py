@@ -121,11 +121,11 @@ int main(){
   failAllocation=failure;d.begin(bus);
   assert(allocations.empty()&&inits==0&&!d.beginGrayscale16());
  }
- failAllocation=-1;d.begin(bus);assert(inits==1&&allocations.size()==5);
+ failAllocation=-1;d.begin(bus);assert(inits==1&&allocations.size()==5&&events.empty());
  d.begin(bus);assert(inits==1);
  assert(d.geometry().width==1216&&d.geometry().widthBytes==152&&d.geometry().bufferSize==103968);
  bw[0]=0x80;d.display(bus,bw.data(),nullptr,RefreshMode::Fast,false);
- assert(d.displayCommitted()&&events=="+C-+F-"&&lastGray[0]==0x0F);
+ assert(d.displayCommitted()&&events=="+F-"&&lastGray[0]==0x0F);
  auto* native=d.beginGrayscale16();assert(native&&!d.beginGrayscale16());
  assert(!d.displayCommitted());
  d.cancelGrayscale16();assert(native[0]==0x0F&&native[1]==0x00);
@@ -144,7 +144,7 @@ int main(){
  events.clear();assert(!d.commitGrayscale16(bw.data())&&events=="+-");
  powerReady=true;events.clear();d.display(bus,bw.data(),nullptr,RefreshMode::Fast,false);
  assert(events=="+CW-"&&d.displayCommitted());
- events.clear();d.deepSleep(bus);assert(events=="+CW-"&&d.displayCommitted());
+ events.clear();d.deepSleep(bus);assert(events.empty()&&d.displayCommitted());
  for(void* p:allocations)std::free(p);
 }
 ''')

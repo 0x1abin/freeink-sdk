@@ -40,16 +40,16 @@ struct EpdiyDriver {void deepSleep(EpdBus&); void cancelGrayscale16() {}};
 """+s[a:b]+s[c:d]+r"""
 int main(){
  EpdBus bus; EpdiyDriver driver;
- driver.deepSleep(bus);assert(calls=="+CR-" && g_glassMatchesFront);
+ g_deepInk=true;driver.deepSleep(bus);assert(calls.empty() && g_glassMatchesFront);
+ g_deepInk=false;driver.deepSleep(bus);assert(calls=="+D-" && g_glassMatchesFront);
+ calls.clear();driver.deepSleep(bus);assert(calls.empty() && g_glassMatchesFront);
  calls.clear();g_started=false;driver.deepSleep(bus);assert(calls.empty());
  calls.clear();g_started=true;g_glassMatchesFront=false;driver.deepSleep(bus);assert(calls.empty());
- calls.clear();g_glassMatchesFront=true;powerGood=false;driver.deepSleep(bus);
+ calls.clear();g_glassMatchesFront=true;g_deepInk=false;powerGood=false;driver.deepSleep(bus);
  assert(calls=="+-" && !g_glassMatchesFront);
- calls.clear();powerGood=true;g_glassMatchesFront=true;clearError=FAILED;driver.deepSleep(bus);
- assert(calls=="+C-" && !g_glassMatchesFront);
- calls.clear();g_glassMatchesFront=true;clearError=EPD_DRAW_SUCCESS;drawError=FAILED;driver.deepSleep(bus);
- assert(calls=="+CR-" && !g_glassMatchesFront);
- puts("Sleep uses checked clear then full GC16 from white; invalid frames and failures handled");
+ calls.clear();powerGood=true;g_glassMatchesFront=true;drawError=FAILED;driver.deepSleep(bus);
+ assert(calls=="+D-" && !g_glassMatchesFront);
+ puts("Sleep keeps a complete GC16 frame and reinforces a partial frame only once");
 }
 """
 with tempfile.TemporaryDirectory(prefix="epdiy-sleep-") as tmp:
