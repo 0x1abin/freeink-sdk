@@ -60,6 +60,20 @@ c++ -std=c++17 $INCLUDES $DEFINES $SANITIZERS \
   -o "$BUILD_DIR/ftfont-render-options-test"
 "$BUILD_DIR/ftfont-render-options-test" "$FONT_FIXTURE"
 
+# Pixel, fractional metrics, and streamed-read parity of the one-load API.
+# shellcheck disable=SC2086
+c++ -std=c++17 $INCLUDES $DEFINES $SANITIZERS \
+  "$FONT_ROOT/src/FtFont.cpp" "$FONT_ROOT/src/FontAlloc.c" $GSUB_SOURCE \
+  "$SCRIPT_DIR/FtFontCombinedRasterTest.cpp" "$BUILD_DIR"/ft_*.o \
+  -o "$BUILD_DIR/ftfont-combined-raster-test"
+"$BUILD_DIR/ftfont-combined-raster-test" "$FONT_FIXTURE"
+if [ -n "${FREEINK_FONT_EXTRA_FIXTURE_DIR:-}" ]; then
+  for font in "$FREEINK_FONT_EXTRA_FIXTURE_DIR"/*.ttf "$FREEINK_FONT_EXTRA_FIXTURE_DIR"/*.otf; do
+    [ -f "$font" ] || continue
+    "$BUILD_DIR/ftfont-combined-raster-test" "$font"
+  done
+fi
+
 # An optional real CFF fixture verifies inspection and rendering without
 # committing a font whose redistribution terms are unknown.
 if [ -n "${FREEINK_FONT_CFF_FIXTURE_DIR:-}" ]; then

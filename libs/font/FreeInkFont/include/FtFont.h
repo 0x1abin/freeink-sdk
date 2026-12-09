@@ -167,6 +167,12 @@ class FtFont : public RasterFont {
   const GlyphBitmap* rasterize26_6(uint32_t codepoint, uint32_t pixelSize26_6);
   const GlyphBitmap* rasterizeGlyph26_6(GlyphId glyph, uint32_t pixelSize26_6);
 
+  // Same results as metricsGlyph26_6() followed by rasterizeGlyph26_6(),
+  // sharing one glyph load on success. Metrics remain available if rasterization
+  // fails; haveMetrics reports their independent validity.
+  const GlyphBitmap* rasterizeGlyphWithMetrics26_6(GlyphId glyph, uint32_t pixelSize26_6, GlyphMetrics& metrics,
+                                                   bool& haveMetrics);
+
   int16_t advance(uint32_t codepoint, uint16_t sizePx, uint8_t styleFlags) override;
   int16_t lineHeight(uint16_t sizePx) override;
   int16_t ascent(uint16_t sizePx) override;
@@ -237,6 +243,9 @@ class FtFont : public RasterFont {
   // failure and returns nullptr for the glyph instead of publishing it.
   const uint8_t* expandMonoCoverage(const void* ftBitmap);
   void freeMonoBuffer();
+
+  bool loadedGlyphMetrics(GlyphMetrics& out);
+  const GlyphBitmap* rasterizeLoadedGlyph();
 
   FtFaceHandle face_ = nullptr;
   void* stream_ = nullptr;     // FT_StreamRec* for the streamed path (owned)

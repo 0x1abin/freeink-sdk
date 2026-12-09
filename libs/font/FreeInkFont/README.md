@@ -240,6 +240,10 @@ an SDK-specific page model:
 - `rasterize26_6()` and `rasterizeGlyph26_6()` render tightly packed 8-bit
   coverage at a caller-selected 26.6 pixel size. Consumers remain free to pack
   that coverage for their own framebuffer format.
+- `rasterizeGlyphWithMetrics26_6()` shares one glyph load for the same bitmap
+  and fractional metrics as separate metrics/raster calls. Its `haveMetrics`
+  output is independent of bitmap success; failed metrics retain the separate
+  raster call's retry behavior. No additional cache or pixel buffer is added.
 - `RenderOptions::embolden26_6` and `RenderOptions::slant16_16` provide generic
   outline transforms in FreeType-native units alongside the hinting controls.
 - `configureMemory()` installs complete allocate/free/reallocate callbacks before
