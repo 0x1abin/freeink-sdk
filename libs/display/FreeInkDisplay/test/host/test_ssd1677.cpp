@@ -270,8 +270,8 @@ void testDriverSequences() {
   d.display(b, fb.data(), nullptr, Mode::Fast, false);
   expect(b, {0xFC, 0xFC});
   // Legacy devices retain their wire behavior and RED-only gray cleanup.
-  for (const auto* legacy : {&crossmuxSsd1677DefaultConfig(), &crossmuxSsd1677Waveshare397Config()}) {
-    CrossMuxSsd1677Driver old(*legacy);
+  {
+    CrossMuxSsd1677Driver old(crossmuxSsd1677DefaultConfig());
     EpdBus bus;
     old.begin(bus);
     bus.clear();
@@ -282,9 +282,84 @@ void testDriverSequences() {
     old.cleanupGrayscaleBuffers(bus, fb.data());
     bus.clear();
     old.display(bus, fb.data(), nullptr, Mode::Fast, false);
-    expect(bus, {legacy->fastSeqOverride});
+    expect(bus, {crossmuxSsd1677DefaultConfig().fastSeqOverride});
     for (auto& e : bus.events)
       if (e.cmd == 0x21) assert(e.bytes.size() == 1);
+  }
+  // Waveshare 397 layers the board fast LUT onto the legacy policy: fast
+  // refreshes load lut_fast_waveshare397 and activate with 0xCC (external LUT,
+  // rails held on) instead of the OTP fastSeqOverride (0xFC); FULL/HALF cleans
+  // keep their OTP sequences.
+  {
+    CrossMuxSsd1677Driver old(crossmuxSsd1677Waveshare397Config());
+    EpdBus bus;
+    old.begin(bus);
+    bus.clear();
+    old.display(bus, fb.data(), nullptr, Mode::Fast, false);
+    expect(bus, {0xD7});  // first paint still promotes to the warmed HALF clean
+    bus.clear();
+    old.displayGray(bus, fb.data(), false, nullptr, false);
+    old.cleanupGrayscaleBuffers(bus, fb.data());
+    bus.clear();
+    old.display(bus, fb.data(), nullptr, Mode::Fast, false);
+    std::vector<int> commands;
+    for (const auto& e : bus.events)
+      if (e.cmd >= 0) commands.push_back(e.cmd);
+    // The refresh leg (after the RAM area/plane writes, before the baseline
+    // resync) must be: CTRL1, LUT load (0x32 + voltage tail), parked border,
+    // external-LUT activation 0xCC, activation — no OTP reload.
+    const std::vector<int> expected{0x21, 0x32, 0x03, 0x04, 0x2C, 0x3C, 0x22, 0x20};
+    const auto ctrl1 = std::search(commands.begin(), commands.end(), expected.begin(), expected.end());
+    assert(ctrl1 != commands.end());
+    size_t eventBase = 0;
+    for (size_t i = 0; i + 1 < bus.events.size(); ++i) {
+      if (bus.events[i].cmd == 0x21 && bus.events[i + 1].cmd == 0x32) { eventBase = i; break; }
+    }
+    assert(bus.events[eventBase].bytes.size() == 1);
+    assert(bus.events[eventBase + 1].bytes == std::vector<uint8_t>(lut_fast_waveshare397, lut_fast_waveshare397 + 105));
+    assert(bus.events[eventBase + 5].bytes == std::vector<uint8_t>{0x80});  // VCOM-hold border under the LUT
+    assert(bus.events[eventBase + 6].bytes == std::vector<uint8_t>{0xCC});  // external-LUT activation, no OTP reload
+    bus.clear();
+    // A HALF clean still runs the OTP sequence — the fast LUT never loads for it.
+    old.display(bus, fb.data(), nullptr, Mode::Half, false);
+    expect(bus, {0xD7});
+    for (auto& e : bus.events)
+      if (e.cmd == 0x32) assert(false);  // no LUT write outside fast refreshes
+    // End-of-frame idle power policy: a fast refresh leaves the rails on (the
+    // 0xCC activation carries no power-off bits), so idle shutdown must park
+    // the border and run the shutdown sequence; the next fast refresh
+    // re-enables the rails inside its 0xCC activation.
+    bus.clear();
+    old.display(bus, fb.data(), nullptr, Mode::Fast, false);
+    assert(bus.last(0x22) == std::vector<uint8_t>{0xCC});
+    bus.clear();
+    old.powerOffBetweenFrames(bus);
+    assert(bus.last(0x3C) ==
+           std::vector<uint8_t>{crossmuxSsd1677Waveshare397Config().borderWaveformInit});  // border parked at init
+    assert(bus.last(0x22) == std::vector<uint8_t>{0x03});  // oscillator/analog shutdown
+    bus.clear();
+    old.display(bus, fb.data(), nullptr, Mode::Fast, false);
+    assert(bus.last(0x22) == std::vector<uint8_t>{0xCC});  // rails re-enabled by the LUT path
+  }
+  // Per-module analog trim: signed VCOM / VSH2 offsets ride on top of the LUT
+  // voltage tail, so calibration can tune grayscale contrast without a rebuild.
+  {
+    CrossMuxSsd1677Driver panel(crossmuxSsd1677Waveshare397Config());
+    EpdBus bus;
+    panel.begin(bus);
+    panel.display(bus, fb.data(), nullptr, Mode::Fast, false);  // initial clean
+    panel.displayGray(bus, fb.data(), false, nullptr, false);
+    panel.cleanupGrayscaleBuffers(bus, fb.data());
+    panel.setVoltageTuning(3, -4);
+    bus.clear();
+    panel.display(bus, fb.data(), nullptr, Mode::Fast, false);
+    assert((bus.last(0x04) == std::vector<uint8_t>{0x4B, 0xA4, 0x3A}));  // VSH1, VSH2-4, VSL
+    assert(bus.last(0x2C) == std::vector<uint8_t>{0x13});             // VCOM +3
+    panel.setVoltageTuning(-127, 127);  // clamps both registers to 0..0xFF
+    bus.clear();
+    panel.display(bus, fb.data(), nullptr, Mode::Fast, false);
+    assert((bus.last(0x04) == std::vector<uint8_t>{0x4B, 0xFF, 0x3A}));
+    assert(bus.last(0x2C) == std::vector<uint8_t>{0x00});
   }
   // Absolute gray cannot inherit the continuous-reading overlay shortcut.
   for (const auto* cfg : {&crossmuxSsd1677DefaultConfig(), &crossmuxSsd1677MetalioConfig()}) {

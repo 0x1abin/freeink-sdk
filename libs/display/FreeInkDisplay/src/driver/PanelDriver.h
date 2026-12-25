@@ -352,6 +352,13 @@ class PanelDriver {
     (void)enabled;
     (void)data;
   }
+  // Per-module analog trim: signed offsets applied to the VCOM / VSH2 bytes of
+  // every custom LUT loaded through setCustomLut(); 0 keeps the table value.
+  // Lets calibration tune grayscale contrast without recompiling the LUTs.
+  virtual void setVoltageTuning(int8_t vcomOffset, int8_t vsh2Offset) {
+    (void)vcomOffset;
+    (void)vsh2Offset;
+  }
 };
 
 }  // namespace freeink

@@ -66,6 +66,12 @@ struct CrossMuxSsd1677Config {
   uint8_t powerOffSequence = 0x03;     // CTRL2, board-specific oscillator/analog shutdown
   uint8_t borderWaveformPowerOff = 0;  // 0 keeps borderWaveformInit
   CrossMuxSsd1677CleanPolicy cleanPolicy = CrossMuxSsd1677CleanPolicy::Legacy;
+  // 110-byte B/W LUT for FAST (page-turn / windowed UI) refreshes, activated with
+  // the 0xCC external-LUT sequence instead of the OTP fastSeqOverride; nullptr
+  // keeps the OTP partial/DU waveform. Full/HALF cleans always keep their OTP
+  // sequences, so a bad fast LUT can only affect fast refreshes — never the
+  // cleaning waveforms. Board LUT flow mirrors Ssd1677Driver::refresh().
+  const unsigned char* fastLut = nullptr;
 };
 
 // Standard config (Xteink X4 / GDEQ0426T82). Panel mounting (mirror/180°) is NOT
@@ -84,6 +90,10 @@ class CrossMuxSsd1677Driver : public PanelDriver {
   void begin(EpdBus& bus) override;
   void deepSleep(EpdBus& bus) override;
   OpticalState opticalState() const override;
+  // End-of-frame idle power policy (FreeInkDisplay::powerOffBetweenFrames):
+  // complete pending refreshes, then shut the analog/clock rails down. RAM and
+  // the grayscale state survive; the next refresh re-enables the rails.
+  void powerOffBetweenFrames(EpdBus& bus) override;
 
   void display(EpdBus& bus, const uint8_t* fb, const uint8_t* prev, RefreshMode mode, bool turnOff) override;
   void displayWithContext(EpdBus& bus, const uint8_t* fb, const uint8_t* prev, RefreshMode mode, bool turnOff,
@@ -131,6 +141,10 @@ class CrossMuxSsd1677Driver : public PanelDriver {
   // Inverted content re-drives every pixel during fast refreshes so dark
   // backgrounds do not accumulate light residue.
   void setBackgroundHint(bool darkBackground) override { _darkBackground = darkBackground; }
+  void setVoltageTuning(int8_t vcomOffset, int8_t vsh2Offset) override {
+    _vcomOffset = vcomOffset;
+    _vsh2Offset = vsh2Offset;
+  }
 
  private:
   OpticalState _opticalState = OpticalState::Unknown;
@@ -149,8 +163,9 @@ class CrossMuxSsd1677Driver : public PanelDriver {
   // Blocking CLOCK_ON|ANALOG_ON activation; no-op when already powered.
   void powerOn(EpdBus& bus);
   // Documented SSD1677 analog/oscillator shutdown. Used after a 0xFC update
-  // when turnOff was requested and by deepSleep().
-  void powerOffController(EpdBus& bus);
+  // when turnOff was requested, by deepSleep(), and (short settle) by
+  // powerOffBetweenFrames().
+  void powerOffController(EpdBus& bus, uint16_t settleMs = 200);
   bool displayImpl(EpdBus& bus, const uint8_t* fb, const uint8_t* prev, RefreshMode mode, bool turnOff, bool async,
                    RefreshContext context);
   enum class RefreshAction : uint8_t { Fast, Half, Full, BlackPulse };
@@ -176,6 +191,9 @@ class CrossMuxSsd1677Driver : public PanelDriver {
   GrayState _grayState = GrayState::None;
   bool _customLutActive = false;
   bool _darkBackground = false;
+  // Per-module analog trim applied on top of the loaded LUT's voltage tail.
+  int8_t _vcomOffset = 0;
+  int8_t _vsh2Offset = 0;
   // Async 0xFC updates cannot issue the separate power-off activation until the
   // display waveform completes; displayFinish() consumes this flag.
   bool _pendingPowerOff = false;

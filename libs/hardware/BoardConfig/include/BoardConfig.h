@@ -2169,6 +2169,21 @@ constexpr BoardProfile MURPHY_M4 = {
 // --- Waveshare ESP32-S3 ePaper 3.97 — SSD1677 + AXP2101 -------------------
 // The AXP2101 is owned by the consumer HAL. The profile exposes only the
 // direct panel, SDMMC, buttons, and PCF85063A RTC wiring.
+//
+// Display SPI clock: 20 MHz is the SSD1677 datasheet limit; a fast refresh
+// streams two 48000-byte planes (~96 KB) per page turn, so 40 MHz (same
+// overclock the X4 ships behind FREEINK_X4_OVERCLOCK_SPI) halves that leg
+// (~20 ms saved per refresh). Fastwave-Eink-Driver measured SSD1677 clean at
+// 40 MHz (80/2) on an 800x480 panel — the only rule is to set the clock at
+// boot and never rebuild the SPI device while the panel is live; EpdBus does
+// exactly that (one SPISettings at begin(), never changed). Opt out by
+// building without FREEINK_WS397_OVERCLOCK_SPI if a unit shows corrupted
+// plane writes.
+#ifdef FREEINK_WS397_OVERCLOCK_SPI
+#define WS397_DISPLAY_SPI_HZ 40000000u
+#else
+#define WS397_DISPLAY_SPI_HZ 20000000u
+#endif
 constexpr BoardProfile WAVESHARE_EPAPER_397 = {
     Board::WaveshareEpaper397,
     "waveshare_epaper_397",
@@ -2177,7 +2192,7 @@ constexpr BoardProfile WAVESHARE_EPAPER_397 = {
     800,
     480,
     {11, 12, 10, 9, 46, 3, PIN_UNASSIGNED},
-    20000000,
+    WS397_DISPLAY_SPI_HZ,
     {PIN_UNASSIGNED, PIN_UNASSIGNED, PIN_UNASSIGNED, PIN_UNASSIGNED, PIN_UNASSIGNED, false, 0},
     {0, 5, 4, 6, PIN_UNASSIGNED, PIN_UNASSIGNED, PIN_UNASSIGNED, false},
     PIN_UNASSIGNED,

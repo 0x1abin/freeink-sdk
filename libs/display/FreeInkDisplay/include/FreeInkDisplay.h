@@ -343,6 +343,9 @@ class FreeInkDisplay {
 
   // LUT control
   void setCustomLUT(bool enabled, const unsigned char* lutData = nullptr);
+  // Per-module analog trim: signed VCOM / VSH2 offsets applied on top of every
+  // custom LUT's voltage tail (0 keeps the table value). See PanelDriver.
+  void setVoltageTuning(int8_t vcomOffset, int8_t vsh2Offset);
 
   // Power management
   void deepSleep();

@@ -118,9 +118,56 @@ Bring-up on a unit, reading an EPUB end to end:
   covers.
 * **Battery curve** — the AXP2101 fuel gauge learns its curve at runtime; SoC may
   be coarse until it has seen a full charge cycle.
-* **SPI clock** — 20 MHz is the vendor value and it is NOT worth raising: a page
-  turn measures `wait=407ms` (BW waveform) + `gray_display=226ms` against
-  `display=24ms` of actual SPI traffic, so a 40 MHz clock would save ~10 ms of
-  910. The panel's waveforms are the floor here, not the bus.
+* **SPI clock** — 20 MHz is the vendor value; a page turn measures `wait=407ms`
+  (BW waveform) + `gray_display=226ms` against `display=24ms` of actual SPI
+  traffic. With the short Fastwave waveform below the SPI leg becomes a larger
+  share, so the consumer build now sets 40 MHz at boot
+  (`FREEINK_WS397_OVERCLOCK_SPI`), matching Fastwave's clean 40 MHz SSD1677
+  measurement (~20 ms saved per page turn). The panel waveforms remain the
+  floor here, not the bus.
 * SHTC3 has no `EnvironmentSensor` backend yet (`tempHumidityAddr` is left 0), and
   the ES8311 codec / NS4150B amp are wired but unused (`NO_AUDIO`).
+
+## CrossMux fast-refresh optimization (consumer driver)
+
+`crossmuxSsd1677Waveshare397Config()` (CrossMuxSsd1677Driver) layers two
+page-turn speedups on the stock vendor path, both attacking the measured
+bottleneck — the waveform, not the bus:
+
+1. **`0xFF` → `0xFC` fast sequence.** The vendor partial sequence carries the
+   low power-off bits, so every page turn ends with a rail shutdown and the
+   next one re-runs the booster soft-start ramp before the waveform. `0xFC`
+   selects the same OTP partial/DU waveform without the shutdown bits (the X4's
+   stock partial path): identical ink behavior, minus the per-page power
+   cycle.
+2. **Board fast LUT.** The panel's OTP DU waveform is the slow path users
+   complain about (~400 ms of BUSY per page). `lut_fast_waveshare397` is
+   loaded per fast refresh with the 0xCC external-LUT activation, replacing
+   it with a minimal one-group differential waveform ported from
+   bootdsc/Fastwave-Eink-Driver (Apache-2.0; measured on an 800x480 SSD1677
+   panel: "vendor full refresh is 540 ms; the bench runs differential updates
+   from 30 ms up"):
+   * **FR 0x88** — 9.92 ms/frame instead of the OEM `0x22` (39.6 ms/frame),
+     4x faster frame clock.
+   * **Single drive group** (TP0A=12, TP0B=1, RP=1 → 13 frames ≈ 129 ms
+     waveform); only LUT1 (VSL) and LUT2 (VSH1) drive, LUT0/LUT3/LUT4 stay at
+     VSS so unchanged pixels are not driven at all (no smear) and there is no
+     opposite-polarity kick. Lower TP0A (byte 50 of the table: 0x06 / 0x02)
+     trades contrast for ~30–70 ms waveforms.
+   FULL/HALF cleans keep their OTP sequences, so a mis-tuned fast LUT can only
+   affect fast refreshes, never the cleaning waveforms. The previous
+   GDEM0397T81 vendor partial table is kept as `lut_fast_waveshare397_vendor`.
+
+3. **40 MHz display SPI** (`FREEINK_WS397_OVERCLOCK_SPI`, set by the CrossMux
+   build): Fastwave measured SSD1677 clean at 40 MHz (80/2) on an 800x480
+   panel, halving the ~96 KB of plane writes per page turn. Rule from that
+   measurement: set the clock at boot and never rebuild the SPI device while
+   the panel is live — EpdBus creates one SPISettings at `begin()` and never
+   changes it.
+
+Revert each stage independently: `-DFREEINK_WS397_STOCK_FAST_LUT` restores the
+OTP partial waveform; `-DFREEINK_WS397_FAST_LUT_VENDOR` swaps back to the
+GDEM0397T81 vendor partial table; build without
+`FREEINK_WS397_OVERCLOCK_SPI` to drop the display SPI clock back to 20 MHz.
+Expectations for the new wire behavior are covered in
+`test/host/test_ssd1677.cpp` (Legacy/Waveshare config loop).
