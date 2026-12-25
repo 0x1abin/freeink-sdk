@@ -962,11 +962,13 @@ void CrossMuxSsd1677Driver::setCustomLut(EpdBus& bus, bool enabled, const unsign
 
   bus.cmd(CMD_SOURCE_VOLTAGE);  // VSH1, VSH2, VSL
   bus.data(pgm_read_byte(&data[106]));
-  bus.data(pgm_read_byte(&data[107]));
+  const int vsh2 = std::clamp(static_cast<int>(pgm_read_byte(&data[107])) + _vsh2Offset, 0, 0xFF);
+  bus.data(static_cast<uint8_t>(vsh2));
   bus.data(pgm_read_byte(&data[108]));
 
   bus.cmd(CMD_WRITE_VCOM);  // VCOM
-  bus.data(pgm_read_byte(&data[109]));
+  const int vcom = std::clamp(static_cast<int>(pgm_read_byte(&data[109])) + _vcomOffset, 0, 0xFF);
+  bus.data(static_cast<uint8_t>(vcom));
 
   // The border register keeps its last value across refreshes; a follow-LUT value
   // (Sticky's 0x01) would now track the loaded grayscale LUT and drive the border

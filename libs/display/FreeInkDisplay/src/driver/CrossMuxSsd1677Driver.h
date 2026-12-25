@@ -141,6 +141,10 @@ class CrossMuxSsd1677Driver : public PanelDriver {
   // Inverted content re-drives every pixel during fast refreshes so dark
   // backgrounds do not accumulate light residue.
   void setBackgroundHint(bool darkBackground) override { _darkBackground = darkBackground; }
+  void setVoltageTuning(int8_t vcomOffset, int8_t vsh2Offset) override {
+    _vcomOffset = vcomOffset;
+    _vsh2Offset = vsh2Offset;
+  }
 
  private:
   OpticalState _opticalState = OpticalState::Unknown;
@@ -187,6 +191,9 @@ class CrossMuxSsd1677Driver : public PanelDriver {
   GrayState _grayState = GrayState::None;
   bool _customLutActive = false;
   bool _darkBackground = false;
+  // Per-module analog trim applied on top of the loaded LUT's voltage tail.
+  int8_t _vcomOffset = 0;
+  int8_t _vsh2Offset = 0;
   // Async 0xFC updates cannot issue the separate power-off activation until the
   // display waveform completes; displayFinish() consumes this flag.
   bool _pendingPowerOff = false;

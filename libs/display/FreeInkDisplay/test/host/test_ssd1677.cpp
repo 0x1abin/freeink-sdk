@@ -341,6 +341,26 @@ void testDriverSequences() {
     old.display(bus, fb.data(), nullptr, Mode::Fast, false);
     assert(bus.last(0x22) == std::vector<uint8_t>{0xCC});  // rails re-enabled by the LUT path
   }
+  // Per-module analog trim: signed VCOM / VSH2 offsets ride on top of the LUT
+  // voltage tail, so calibration can tune grayscale contrast without a rebuild.
+  {
+    CrossMuxSsd1677Driver panel(crossmuxSsd1677Waveshare397Config());
+    EpdBus bus;
+    panel.begin(bus);
+    panel.display(bus, fb.data(), nullptr, Mode::Fast, false);  // initial clean
+    panel.displayGray(bus, fb.data(), false, nullptr, false);
+    panel.cleanupGrayscaleBuffers(bus, fb.data());
+    panel.setVoltageTuning(3, -4);
+    bus.clear();
+    panel.display(bus, fb.data(), nullptr, Mode::Fast, false);
+    assert((bus.last(0x04) == std::vector<uint8_t>{0x4B, 0xA4, 0x3A}));  // VSH1, VSH2-4, VSL
+    assert(bus.last(0x2C) == std::vector<uint8_t>{0x13});             // VCOM +3
+    panel.setVoltageTuning(-127, 127);  // clamps both registers to 0..0xFF
+    bus.clear();
+    panel.display(bus, fb.data(), nullptr, Mode::Fast, false);
+    assert((bus.last(0x04) == std::vector<uint8_t>{0x4B, 0xFF, 0x3A}));
+    assert(bus.last(0x2C) == std::vector<uint8_t>{0x00});
+  }
   // Absolute gray cannot inherit the continuous-reading overlay shortcut.
   for (const auto* cfg : {&crossmuxSsd1677DefaultConfig(), &crossmuxSsd1677MetalioConfig()}) {
     CrossMuxSsd1677Driver panel(*cfg);

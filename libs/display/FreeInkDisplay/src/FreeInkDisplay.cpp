@@ -1730,6 +1730,11 @@ void FreeInkDisplay::setCustomLUT(bool enabled, const unsigned char *lutData) {
   _driver->setCustomLut(_bus, enabled, lutData);
 }
 
+void FreeInkDisplay::setVoltageTuning(int8_t vcomOffset, int8_t vsh2Offset) {
+  if (!_driver) return;
+  _driver->setVoltageTuning(vcomOffset, vsh2Offset);
+}
+
 void FreeInkDisplay::deepSleep() {
   cancelGrayscalePass();
   DisplayPmLock pmLock;
