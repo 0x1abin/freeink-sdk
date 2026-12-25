@@ -130,13 +130,32 @@ static const CrossMuxSsd1677Config& crossmuxSsd1677MurphyM4Config(const MurphyM4
 
 // Waveshare ESP32-S3 ePaper 3.97. Inherit the default FULL/HALF sequences;
 // override only the panel-specific partial, grayscale, and sleep behavior.
+//
+// Fast-refresh speedup (page turns / UI): the vendor partial sequence 0xFF
+// carries the low power-off bits, so every page turn ends with a rail
+// shutdown and the next one re-runs the booster soft-start ramp before the
+// waveform — the "~600 ms and sluggish" feel. 0xFC selects the same OTP
+// partial/DU waveform without the shutdown bits (the X4's stock partial
+// path): identical ink behavior, minus the per-page power cycle. On top of
+// that, a board fast LUT replaces the slow OTP DU waveform with the
+// GDEM0397T81 vendor partial waveform (same 3.97" 800x480 SSD1677 panel
+// class, single-pass 3/16/1/1 frames) via the 0xCC external-LUT activation;
+// FULL/HALF cleans keep their OTP sequences, so a mis-tuned fast LUT can
+// only affect fast refreshes, never the cleaning waveforms. Revert each
+// stage independently: -DFREEINK_WS397_STOCK_FAST_LUT restores the OTP
+// partial waveform; build without FREEINK_WS397_OVERCLOCK_SPI (BoardConfig)
+// to drop the display SPI clock back to the 20 MHz datasheet limit.
 static const CrossMuxSsd1677Config& crossmuxSsd1677Waveshare397Config() {
   static const CrossMuxSsd1677Config cfg = [] {
     CrossMuxSsd1677Config value = crossmuxSsd1677DefaultConfig();
     value.absoluteGrayscale = false;  // Local LUT/panel pairing is not validated for Absolute.
     value.halfRefreshTemp = 0x6A;
     value.grayLut = lut_grayscale_waveshare;
-    value.fastSeqOverride = 0xFF;
+    value.fastSeqOverride = 0xFC;
+#ifndef FREEINK_WS397_STOCK_FAST_LUT
+    value.fastLut = lut_fast_waveshare397;
+#endif
+    value.borderWaveformFast = 0x80;  // VCOM-hold border under the fast LUT / DU waveform
     value.grayPowerUpFirst = true;
     value.borderWaveformGray = 0x80;
     return value;
@@ -365,6 +384,21 @@ void CrossMuxSsd1677Driver::refresh(EpdBus& bus, RefreshMode mode, bool turnOff,
     }
   }
 
+  // Board B/W fast LUT: load it so the activation below runs the loaded
+  // waveform with the 0xCC external-LUT sequence (no OTP reload) instead of
+  // the OTP fastSeqOverride. Skipped while a grayscale LUT is already active.
+  // Mirrors Ssd1677Driver::refresh()'s boardLut flow.
+  const bool boardLut = (mode == RefreshMode::Fast) && _cfg.fastLut != nullptr && !_customLutActive;
+  if (boardLut) {
+    setCustomLut(bus, true, _cfg.fastLut);
+    // setCustomLut already parks the border at borderWaveformGray when set;
+    // only rewrite it here when the fast border actually differs.
+    if (_cfg.borderWaveformFast != 0 && _cfg.borderWaveformFast != _cfg.borderWaveformGray) {
+      bus.cmd(CMD_BORDER_WAVEFORM);
+      bus.data(_cfg.borderWaveformFast);
+    }
+  }
+
   // Per-board absolute update sequence (vendor 0x22 values). When set, it selects
   // the panel's waveform directly — including load-temperature and the partial/DU
   // display mode — and self-cycles power. The X4's incremental bit assembly below
@@ -459,6 +493,7 @@ void CrossMuxSsd1677Driver::refresh(EpdBus& bus, RefreshMode mode, bool turnOff,
     bus.waitRefreshComplete("refresh");
     if (!completeRefresh(bus)) return;
   }
+  if (boardLut) setCustomLut(bus, false, nullptr);
 #if defined(SSD1677_PROBE_DEBUG) && SSD1677_PROBE_DEBUG
   // esp_rom_printf hits the always-on IDF console; Serial (HWCDC) drops on S3.
   esp_rom_printf("[SSD1677] %s refresh %ums (ctrl2=0x%x)\n", dbgMode, (unsigned)(millis() - dbgStart), displayMode);

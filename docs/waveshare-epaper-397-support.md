@@ -124,3 +124,31 @@ Bring-up on a unit, reading an EPUB end to end:
   910. The panel's waveforms are the floor here, not the bus.
 * SHTC3 has no `EnvironmentSensor` backend yet (`tempHumidityAddr` is left 0), and
   the ES8311 codec / NS4150B amp are wired but unused (`NO_AUDIO`).
+
+## CrossMux fast-refresh optimization (consumer driver)
+
+`crossmuxSsd1677Waveshare397Config()` (CrossMuxSsd1677Driver) layers two
+page-turn speedups on the stock vendor path, both attacking the measured
+bottleneck — the waveform, not the bus:
+
+1. **`0xFF` → `0xFC` fast sequence.** The vendor partial sequence carries the
+   low power-off bits, so every page turn ends with a rail shutdown and the
+   next one re-runs the booster soft-start ramp before the waveform. `0xFC`
+   selects the same OTP partial/DU waveform without the shutdown bits (the X4's
+   stock partial path): identical ink behavior, minus the per-page power
+   cycle.
+2. **Board fast LUT.** The panel's OTP DU waveform is the slow path users
+   complain about (~400 ms of BUSY per page). `lut_fast_waveshare397` — the
+   GDEM0397T81 vendor partial waveform (`kEpdLutPartial`, same 3.97" 800x480
+   SSD1677 panel class, single-pass 3/16/1/1 frames) — is loaded per fast
+   refresh with the 0xCC external-LUT activation. FULL/HALF cleans keep their
+   OTP sequences, so a mis-tuned fast LUT can only affect fast refreshes,
+   never the cleaning waveforms. Own copy of the Metalio LUT so the
+   per-module voltage tail can be tuned per unit without touching Metalio's
+   calibrated one.
+
+Revert each stage independently: `-DFREEINK_WS397_STOCK_FAST_LUT` restores the
+OTP partial waveform; `-DFREEINK_WS397_OVERCLOCK_SPI` (BoardConfig, off by
+default) would raise the display SPI clock 20→40 MHz for the last ~10 ms.
+Expectations for the new wire behavior are covered in
+`test/host/test_ssd1677.cpp` (Legacy/Waveshare config loop).

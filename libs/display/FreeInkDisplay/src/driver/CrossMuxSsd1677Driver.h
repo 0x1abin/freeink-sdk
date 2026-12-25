@@ -66,6 +66,12 @@ struct CrossMuxSsd1677Config {
   uint8_t powerOffSequence = 0x03;     // CTRL2, board-specific oscillator/analog shutdown
   uint8_t borderWaveformPowerOff = 0;  // 0 keeps borderWaveformInit
   CrossMuxSsd1677CleanPolicy cleanPolicy = CrossMuxSsd1677CleanPolicy::Legacy;
+  // 110-byte B/W LUT for FAST (page-turn / windowed UI) refreshes, activated with
+  // the 0xCC external-LUT sequence instead of the OTP fastSeqOverride; nullptr
+  // keeps the OTP partial/DU waveform. Full/HALF cleans always keep their OTP
+  // sequences, so a bad fast LUT can only affect fast refreshes — never the
+  // cleaning waveforms. Board LUT flow mirrors Ssd1677Driver::refresh().
+  const unsigned char* fastLut = nullptr;
 };
 
 // Standard config (Xteink X4 / GDEQ0426T82). Panel mounting (mirror/180°) is NOT
