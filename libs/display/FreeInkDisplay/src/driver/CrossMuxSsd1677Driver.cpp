@@ -137,14 +137,17 @@ static const CrossMuxSsd1677Config& crossmuxSsd1677MurphyM4Config(const MurphyM4
 // waveform — the "~600 ms and sluggish" feel. 0xFC selects the same OTP
 // partial/DU waveform without the shutdown bits (the X4's stock partial
 // path): identical ink behavior, minus the per-page power cycle. On top of
-// that, a board fast LUT replaces the slow OTP DU waveform with the
-// GDEM0397T81 vendor partial waveform (same 3.97" 800x480 SSD1677 panel
-// class, single-pass 3/16/1/1 frames) via the 0xCC external-LUT activation;
+// that, a board fast LUT replaces the slow OTP DU waveform via the 0x0C/0xCC
+// external-LUT activation. The default table is the Fastwave-built minimal
+// differential waveform (FR 0x88 = 9.92 ms/frame, single drive group, 13
+// frames ~= 129 ms waveform vs the vendor table's FR 0x22 39.6 ms/frame);
 // FULL/HALF cleans keep their OTP sequences, so a mis-tuned fast LUT can
 // only affect fast refreshes, never the cleaning waveforms. Revert each
 // stage independently: -DFREEINK_WS397_STOCK_FAST_LUT restores the OTP
-// partial waveform; build without FREEINK_WS397_OVERCLOCK_SPI (BoardConfig)
-// to drop the display SPI clock back to the 20 MHz datasheet limit.
+// partial waveform; -DFREEINK_WS397_FAST_LUT_VENDOR swaps back to the
+// GDEM0397T81 vendor partial table; build without
+// FREEINK_WS397_OVERCLOCK_SPI (BoardConfig) to drop the display SPI clock
+// back to the 20 MHz datasheet limit.
 static const CrossMuxSsd1677Config& crossmuxSsd1677Waveshare397Config() {
   static const CrossMuxSsd1677Config cfg = [] {
     CrossMuxSsd1677Config value = crossmuxSsd1677DefaultConfig();
@@ -153,7 +156,11 @@ static const CrossMuxSsd1677Config& crossmuxSsd1677Waveshare397Config() {
     value.grayLut = lut_grayscale_waveshare;
     value.fastSeqOverride = 0xFC;
 #ifndef FREEINK_WS397_STOCK_FAST_LUT
+#if defined(FREEINK_WS397_FAST_LUT_VENDOR)
+    value.fastLut = lut_fast_waveshare397_vendor;
+#else
     value.fastLut = lut_fast_waveshare397;
+#endif
 #endif
     value.borderWaveformFast = 0x80;  // VCOM-hold border under the fast LUT / DU waveform
     value.grayPowerUpFirst = true;

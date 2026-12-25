@@ -215,14 +215,14 @@ inline const unsigned char lut_fast_metalio[] PROGMEM = {
     0x22, 0x22, 0x22, 0x22, 0x22,
     0x17, 0x41, 0xA8, 0x32, 0x10};
 
-// Waveshare ESP32-S3-ePaper-3.97 B/W fast refresh: the GDEM0397T81 vendor
-// partial waveform (kEpdLutPartial) — the same 3.97" 800x480 SSD1677 panel
-// class as Metalio's. Single-pass differential waveform in group 0
-// (3/16/1/1 frames); unchanged pixels also receive a short same-colour pulse.
-// Own copy (not lut_fast_metalio) so a unit that shows banding can be tuned
-// here — especially the per-module voltage tail (VGH/VSH1/VSH2/VSL/VCOM) —
-// without disturbing Metalio's calibrated copy.
-inline const unsigned char lut_fast_waveshare397[] PROGMEM = {
+// Vendor fallback for the Waveshare ESP32-S3-ePaper-3.97 B/W fast refresh:
+// the GDEM0397T81 vendor partial waveform (kEpdLutPartial) — the same 3.97"
+// 800x480 SSD1677 panel class as Metalio's. Single-pass differential waveform
+// in group 0 (3/16/1/1 frames, FR 0x22 = 39.6 ms/frame); unchanged pixels also
+// receive a short same-colour pulse. Kept byte-identical so build with
+// -DFREEINK_WS397_FAST_LUT_VENDOR if the fast LUT below shows banding/contrast
+// problems on a unit.
+inline const unsigned char lut_fast_waveshare397_vendor[] PROGMEM = {
     0x05, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
     0xA8, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
     0x54, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
@@ -240,6 +240,45 @@ inline const unsigned char lut_fast_waveshare397[] PROGMEM = {
     0x00, 0x00, 0x00, 0x00, 0x00,
     0x22, 0x22, 0x22, 0x22, 0x22,
     0x17, 0x41, 0xA8, 0x32, 0x10};
+
+// Waveshare ESP32-S3-ePaper-3.97 B/W fast refresh (default): minimal
+// one-group differential waveform ported from bootdsc/Fastwave-Eink-Driver
+// (Apache-2.0, ports/ssd1677-seeed-426/firmware/wave1677.cpp — measured on
+// an 800x480 SSD1677 panel: "custom waveforms via 0x32 ... vendor full
+// refresh is 540 ms; the bench runs differential updates from 30 ms up").
+// Built with that repo's wave1677_build() defaults:
+//   FR = 0x88         9.92 ms/frame vs the OEM 0x22 (39.6 ms/frame) — 4x
+//                     faster frame clock; "the fastest calib found".
+//   drive_tp = 12     readable default (drive 1..12; lower = faster, lower
+//                     contrast: 129 ms waveform here = 13 frames x 9.92 ms).
+//   settle_tp = 1, rp = 1
+//   invert = true     LUT1 -> VSL, LUT2 -> VSH1, same polarity assignment
+//                     as the vendor table above; LUT0/LUT3/LUT4 = VSS so
+//                     unchanged pixels are not driven at all (no smear, no
+//                     wasted energy) and there is no opposite-polarity kick.
+// Byte layout of the 105-byte 0x32 block: 5 LUTs x 10 groups of 4 phases
+// (2 bits each, phase A in the high bits: 00 VSS, 01 VSH1, 10 VSL, 11 VSH2),
+// then 10 groups x (TPnA, TPnB, TPnC, TPnD, RPn), then 5 frame-rate bytes.
+// Tune speed/contrast by changing TP0A (first byte of group 0, byte 50):
+// 0x0C (12) default -> 0x06 (6) -> 0x02 (2, ~30 ms waveform; lowest contrast).
+inline const unsigned char lut_fast_waveshare397[] PROGMEM = {
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,  // LUT0: VSS
+    0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,  // LUT1: phase A -> VSL
+    0x40, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,  // LUT2: phase A -> VSH1
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,  // LUT3: VSS
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,  // LUT4: VCOM (DC)
+    0x0C, 0x01, 0x00, 0x00, 0x01,                                // G0: TP 12/1/0/0, RP 1
+    0x00, 0x00, 0x00, 0x00, 0x00,                                // G1..G9 unused
+    0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00,
+    0x88, 0x88, 0x88, 0x88, 0x88,                                // FR 0x88 = 9.92 ms/frame
+    0x17, 0x41, 0xA8, 0x32, 0x10};                               // VGH/VSH1/VSH2/VSL/VCOM
 
 }  // namespace freeink
 

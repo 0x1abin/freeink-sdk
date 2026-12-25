@@ -2173,8 +2173,12 @@ constexpr BoardProfile MURPHY_M4 = {
 // Display SPI clock: 20 MHz is the SSD1677 datasheet limit; a fast refresh
 // streams two 48000-byte planes (~96 KB) per page turn, so 40 MHz (same
 // overclock the X4 ships behind FREEINK_X4_OVERCLOCK_SPI) halves that leg
-// (~20 ms saved per refresh). Opt out by building without
-// FREEINK_WS397_OVERCLOCK_SPI if a unit shows corrupted plane writes.
+// (~20 ms saved per refresh). Fastwave-Eink-Driver measured SSD1677 clean at
+// 40 MHz (80/2) on an 800x480 panel — the only rule is to set the clock at
+// boot and never rebuild the SPI device while the panel is live; EpdBus does
+// exactly that (one SPISettings at begin(), never changed). Opt out by
+// building without FREEINK_WS397_OVERCLOCK_SPI if a unit shows corrupted
+// plane writes.
 #ifdef FREEINK_WS397_OVERCLOCK_SPI
 #define WS397_DISPLAY_SPI_HZ 40000000u
 #else
