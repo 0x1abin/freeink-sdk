@@ -784,12 +784,17 @@ void FreeInkDisplay::syncPendingAsync() {
 }
 
 void FreeInkDisplay::powerOffBetweenFrames() {
-#if FREEINK_DEVICE_PICCO
-  if (!_driver || !BoardConfig::isPicco()) return;
+  // End-of-frame idle power policy: complete pending refreshes, then let the
+  // driver shut its analog circuitry down (a no-op for drivers without an
+  // override — the PanelDriver base implementation is empty). RAM and any
+  // grayscale state survive; the next refresh re-enables the rails.
+  if (!_driver) return;
   DisplayPmLock pmLock;
   waitRefreshComplete();
-  _driver->powerOffBetweenFrames(_bus);
+#if FREEINK_DEVICE_PICCO
+  if (!BoardConfig::isPicco()) return;
 #endif
+  _driver->powerOffBetweenFrames(_bus);
 }
 
 #if FREEINK_SSD1677_TEXT_ROUTING

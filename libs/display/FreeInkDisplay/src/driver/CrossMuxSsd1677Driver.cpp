@@ -509,7 +509,14 @@ void CrossMuxSsd1677Driver::powerOn(EpdBus& bus) {
   _isScreenOn = true;
 }
 
-void CrossMuxSsd1677Driver::powerOffController(EpdBus& bus) {
+void CrossMuxSsd1677Driver::powerOffBetweenFrames(EpdBus& bus) {
+  // Idle shutdown between frames: BUSY with one tick for command propagation
+  // (mirrors Ssd1677Driver::powerOffBetweenFrames). RAM and grayscale state
+  // survive; the next refresh re-enables the rails.
+  powerOffController(bus, 1);
+}
+
+void CrossMuxSsd1677Driver::powerOffController(EpdBus& bus, uint16_t settleMs) {
   if (!completeRefresh(bus) || !_isScreenOn) return;
   bus.cmd(CMD_BORDER_WAVEFORM);
   bus.data(_cfg.borderWaveformPowerOff ? _cfg.borderWaveformPowerOff : _cfg.borderWaveformInit);
@@ -518,7 +525,7 @@ void CrossMuxSsd1677Driver::powerOffController(EpdBus& bus) {
   bus.cmd(CMD_MASTER_ACTIVATION);
   // Production X4 Pro power-off time. If BUSY remains asserted after the fixed
   // interval, wait out the remainder before changing the state flag.
-  delay(200);
+  delay(settleMs);
   bus.waitBusy(" display power-down");
   if (!completeRefresh(bus)) return;
   _isScreenOn = false;

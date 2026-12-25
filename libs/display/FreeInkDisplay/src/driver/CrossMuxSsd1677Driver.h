@@ -90,6 +90,10 @@ class CrossMuxSsd1677Driver : public PanelDriver {
   void begin(EpdBus& bus) override;
   void deepSleep(EpdBus& bus) override;
   OpticalState opticalState() const override;
+  // End-of-frame idle power policy (FreeInkDisplay::powerOffBetweenFrames):
+  // complete pending refreshes, then shut the analog/clock rails down. RAM and
+  // the grayscale state survive; the next refresh re-enables the rails.
+  void powerOffBetweenFrames(EpdBus& bus) override;
 
   void display(EpdBus& bus, const uint8_t* fb, const uint8_t* prev, RefreshMode mode, bool turnOff) override;
   void displayWithContext(EpdBus& bus, const uint8_t* fb, const uint8_t* prev, RefreshMode mode, bool turnOff,
@@ -155,8 +159,9 @@ class CrossMuxSsd1677Driver : public PanelDriver {
   // Blocking CLOCK_ON|ANALOG_ON activation; no-op when already powered.
   void powerOn(EpdBus& bus);
   // Documented SSD1677 analog/oscillator shutdown. Used after a 0xFC update
-  // when turnOff was requested and by deepSleep().
-  void powerOffController(EpdBus& bus);
+  // when turnOff was requested, by deepSleep(), and (short settle) by
+  // powerOffBetweenFrames().
+  void powerOffController(EpdBus& bus, uint16_t settleMs = 200);
   bool displayImpl(EpdBus& bus, const uint8_t* fb, const uint8_t* prev, RefreshMode mode, bool turnOff, bool async,
                    RefreshContext context);
   enum class RefreshAction : uint8_t { Fast, Half, Full, BlackPulse };

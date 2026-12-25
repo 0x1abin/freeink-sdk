@@ -325,6 +325,16 @@ void testDriverSequences() {
     expect(bus, {0xD7});
     for (auto& e : bus.events)
       if (e.cmd == 0x32) assert(false);  // no LUT write outside fast refreshes
+    // End-of-frame idle power policy: park the border and shut the rails down;
+    // the next fast refresh re-enables them inside the 0xCC activation.
+    bus.clear();
+    old.powerOffBetweenFrames(bus);
+    assert(bus.last(0x3C) ==
+           std::vector<uint8_t>{crossmuxSsd1677Waveshare397Config().borderWaveformInit});  // border parked at init
+    assert(bus.last(0x22) == std::vector<uint8_t>{0x03});  // oscillator/analog shutdown
+    bus.clear();
+    old.display(bus, fb.data(), nullptr, Mode::Fast, false);
+    assert(bus.last(0x22) == std::vector<uint8_t>{0xCC});  // rails re-enabled by the LUT path
   }
   // Absolute gray cannot inherit the continuous-reading overlay shortcut.
   for (const auto* cfg : {&crossmuxSsd1677DefaultConfig(), &crossmuxSsd1677MetalioConfig()}) {
