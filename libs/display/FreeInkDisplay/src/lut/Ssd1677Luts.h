@@ -261,13 +261,26 @@ inline const unsigned char lut_fast_waveshare397_vendor[] PROGMEM = {
 // then 10 groups x (TPnA, TPnB, TPnC, TPnD, RPn), then 5 frame-rate bytes.
 // Tune speed/contrast by changing TP0A (first byte of group 0, byte 50):
 // 0x0C (12) default -> 0x06 (6) -> 0x02 (2, ~30 ms waveform; lowest contrast).
+// Override at build time with -DFREEINK_WS397_FAST_DRIVE_TP=<n> (1..12).
+//
+// Source rails at the datasheet maximum (Fastwave WAVEFORM-LAW.md section 7,
+// "voltage is free contrast"): VSH1 0x41 -> 0x4B (+17 V) and VSL 0x32 -> 0x3A
+// (-17 V). Roughly 13% more drive per frame at an IDENTICAL frame count, and
+// the gain grows as the drive gets shorter because a short pulse is
+// impulse-starved. +/-17 V is the datasheet ceiling: 18 V or more burns the
+// film permanently — never raise these values past 0x4B / 0x3A. The vendor
+// table (lut_fast_waveshare397_vendor above) keeps its stock 0x41 / 0x32 so
+// the voltage step can be judged against it on-glass.
+#ifndef FREEINK_WS397_FAST_DRIVE_TP
+#define FREEINK_WS397_FAST_DRIVE_TP 12
+#endif
 inline const unsigned char lut_fast_waveshare397[] PROGMEM = {
     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,  // LUT0: VSS
     0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,  // LUT1: phase A -> VSL
     0x40, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,  // LUT2: phase A -> VSH1
     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,  // LUT3: VSS
     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,  // LUT4: VCOM (DC)
-    0x0C, 0x01, 0x00, 0x00, 0x01,                                // G0: TP 12/1/0/0, RP 1
+    FREEINK_WS397_FAST_DRIVE_TP, 0x01, 0x00, 0x00, 0x01,         // G0: TP n/1/0/0, RP 1
     0x00, 0x00, 0x00, 0x00, 0x00,                                // G1..G9 unused
     0x00, 0x00, 0x00, 0x00, 0x00,
     0x00, 0x00, 0x00, 0x00, 0x00,
@@ -278,7 +291,7 @@ inline const unsigned char lut_fast_waveshare397[] PROGMEM = {
     0x00, 0x00, 0x00, 0x00, 0x00,
     0x00, 0x00, 0x00, 0x00, 0x00,
     0x88, 0x88, 0x88, 0x88, 0x88,                                // FR 0x88 = 9.92 ms/frame
-    0x17, 0x41, 0xA8, 0x32, 0x10};                               // VGH/VSH1/VSH2/VSL/VCOM
+    0x17, 0x4B, 0xA8, 0x3A, 0x10};                               // VGH/VSH1/VSH2/VSL/VCOM (VSH1/VSL at +/-17 V max)
 
 }  // namespace freeink
 
